@@ -1,0 +1,7 @@
+outputs_v28*/
+outputs_v2*/
+*.pkl
+*.npz.tmp
+__pycache__/
+*.log
+dump*.npz

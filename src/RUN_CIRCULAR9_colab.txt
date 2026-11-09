@@ -1,0 +1,4 @@
+Colab (GPU):   !python run_campaign_v28.py --workers 4 --target-pvi 5 --only light_low_quality_circular light_medium_circular light_high_quality_circular medium_low_quality_circular medium_medium_circular medium_high_quality_circular heavy_low_quality_circular heavy_medium_circular heavy_high_quality_circular
+Colab (CPU, very slow): add  --allow-cpu --workers 2
+Single case:   python run_heavy_medium_circular.py     (set LBM_USE_GPU=0 for CPU)
+Status:        python run_campaign_v28.py --status
