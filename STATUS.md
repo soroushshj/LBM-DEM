@@ -18,3 +18,9 @@ Only results actually computed are listed. Nothing is extrapolated for unrun cas
 3. Thermodynamic parameters are uncalibrated; the "valid range" cut is heuristic.
 4. Parcel weight W=5; convergence in W not yet tested.
 5. Results of v28 (old coupling) and v28.1 are not directly comparable until checked.
+
+## Update 2026-11-09 (elliptical campaign)
+- Accepted: circular/medium facies light (K/K0 0.730 @PVI 5), medium (0.435 @5), heavy partial (0.723 @4.27, feed fraction 0.3); elliptical light low_quality (0.890 @PVI 2) and high_quality (0.906 @PVI 2).
+- Partial only: elliptical medium oil, low_quality PVI 0.85, medium facies PVI 0.21.
+- Numerical blow-ups (no result used): circular 6, elliptical 1, angular 1. Root cause still unknown (hypothesis: gather not adjoint of scatter); diagnostic test not yet run.
+- Docs: docs/Presentation_en_v7.pptx, docs/Report_update_fa.docx/.pdf; data in results/, scripts in analysis/.
