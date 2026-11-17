@@ -24,3 +24,12 @@ Only results actually computed are listed. Nothing is extrapolated for unrun cas
 - Partial only: elliptical medium oil, low_quality PVI 0.85, medium facies PVI 0.21.
 - Numerical blow-ups (no result used): circular 6, elliptical 1, angular 1. Root cause still unknown (hypothesis: gather not adjoint of scatter); diagnostic test not yet run.
 - Docs: docs/Presentation_en_v7.pptx, docs/Report_update_fa.docx/.pdf; data in results/, scripts in analysis/.
+
+## Update 2026-11-18 (v29: final geometry set, depressurisation scenario, blow-up fix)
+- Final case matrix (fixed): 8 geometries (stag_circle, circular, elliptical, random_circular; porosity ~0.24 and ~0.40) x light / heavy oil = 16 runs to PVI 5. Geometries: geometries_v29/geometry_library_v29.npz (approved 2026-11-17).
+- Scenario LBM_DEPRESS "1.0,0.05,300,0.5": P = AOP + 300 psi until PVI 1 (pore space filled once), uniform drop over 0.05 PVI to P_bubble + 0.5 (AOP - P_bubble) (light 3500 psi, heavy 2400 psi), then constant. Feed precipitated fraction follows the same first-order kinetics with the time spent below the AOP. K0 is taken at the end of the clean fill phase.
+- AOP test (stag_circle phi40, light + heavy): found and fixed 'ghost' precipitation above the AOP (round-off excess); after the fix 0 events above the AOP.
+- Blow-up in random packings: reproduced (medium oil, v27 circular low_quality, NaN at step 67,200; stable with LBM_NO_REACTION=1). Cause: particle-fluid coupling - x-Nyquist mode in the inlet columns. Fix: (1) adjoint velocity gather (G = CIC o P^T), (2) Guo-consistent reaction force (half force in the velocity). Verified on CPU with 4x and 8x parcel load to step 105k (old failure 67k). GPU kernel changed identically but NOT executed here (no GPU).
+- Short verification of the scenario on all 8 geometries (hold shortened to 0.003 PVI, 26k steps): births above AOP = 0 in all, mass error ~1e-13 %, no blow-up. Damage in this short window is negligible (expected: tau_p = 600 s vs ~6 s of laboratory time per window PVI).
+- Known: the low-porosity random geometries need 30-45k warm-up steps (slow flow relaxation); K0 drifts ~0.1 % in short tests (removed by the K0 reset at PVI 1 in real runs).
+- Estimated steps for 5 PVI: stag40 0.8M, stag24 1.4M, circular40 0.8M, circular24 3.2M, elliptical40 1.3M, elliptical24 2.5M, random40 1.1M (random24 pending) per oil.
