@@ -1,0 +1,48 @@
+[
+ {
+  "key": "stag_circle__phi40",
+  "porosity": 0.4007,
+  "percolates": true,
+  "throat_metric_cells": 6.0,
+  "connected_pore_fraction": 1.0
+ },
+ {
+  "key": "stag_circle__phi24",
+  "porosity": 0.2413,
+  "percolates": true,
+  "throat_metric_cells": 4.0,
+  "connected_pore_fraction": 1.0
+ },
+ {
+  "key": "circular__phi40",
+  "porosity": 0.4104,
+  "percolates": true,
+  "throat_metric_cells": 6.32,
+  "connected_pore_fraction": 0.9195
+ },
+ {
+  "key": "circular__phi24",
+  "porosity": 0.2427,
+  "percolates": true,
+  "throat_metric_cells": 4.0,
+  "connected_pore_fraction": 1.0,
+  "overgrowth_cells": 4.243,
+  "protected_channel_halfwidth_cells": 2.0
+ },
+ {
+  "key": "elliptical__phi40",
+  "porosity": 0.4036,
+  "percolates": true,
+  "throat_metric_cells": 6.32,
+  "connected_pore_fraction": 0.948
+ },
+ {
+  "key": "elliptical__phi24",
+  "porosity": 0.2469,
+  "percolates": true,
+  "throat_metric_cells": 4.47,
+  "connected_pore_fraction": 1.0,
+  "overgrowth_cells": 3.606,
+  "protected_channel_halfwidth_cells": 2.25
+ }
+]
