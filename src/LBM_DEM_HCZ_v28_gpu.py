@@ -3428,15 +3428,15 @@ if os.environ.get("LBM_AOP_TEST"):
     AOP_TEST = (float(_f), float(_d))
     if not (0.0 < AOP_TEST[0] < 1.0 and AOP_TEST[1] > 0.0):
         raise ValueError("LBM_AOP_TEST must be 'frac,dP_psi' with 0 < frac < 1 and dP_psi > 0")
-# ---- v29 depressurisation scenario: LBM_DEPRESS="pvi_hold,pvi_ramp,dP_above_psi,frac_low"  (default "0.05,0.05,300,0.5")
-#      The whole domain (and the oil upstream of it) is at P_hi = P_AOP + dP_above until PVI = pvi_hold (1 % of a 5-PVI run),
+# ---- v29 depressurisation scenario: LBM_DEPRESS="pvi_hold,pvi_ramp,dP_above_psi,frac_low"  (default "1.0,0.05,300,0.5")
+#      The whole domain (and the oil upstream of it) is at P_hi = P_AOP + dP_above until PVI = pvi_hold (pore space filled once),
 #      then the pressure falls linearly in time, uniformly in space, to P_lo = P_bubble + frac_low*(P_AOP - P_bubble) over
 #      pvi_ramp, and stays there.  P_lo is kept above the bubble point (the LBM is single-phase: no gas).  The feed entering the
 #      window has been below the AOP for t_b = min(time since the AOP was crossed, T_up); its precipitated fraction is
 #      f_pre = stab_fraction * S(P) * (1 - exp(-t_b / TAU_PREC_S))  -- the same first-order kinetics as inside the window.
 DEPRESS = None
 if os.environ.get("LBM_DEPRESS") is not None:
-    _v = [float(q) for q in (os.environ["LBM_DEPRESS"] or "0.05,0.05,300,0.5").split(",")]
+    _v = [float(q) for q in (os.environ["LBM_DEPRESS"] or "1.0,0.05,300,0.5").split(",")]
     if len(_v) != 4 or _v[0] < 0 or _v[1] <= 0 or _v[2] <= 0 or not (0.0 <= _v[3] < 1.0):
         raise ValueError("LBM_DEPRESS must be 'pvi_hold,pvi_ramp,dP_above_psi,frac_low' with pvi_ramp>0, dP_above>0, 0<=frac_low<1")
     DEPRESS = dict(pvi_hold=_v[0], pvi_ramp=_v[1], dP_above_psi=_v[2], frac_low=_v[3])
@@ -4030,6 +4030,11 @@ def run_simulation(rock_class, oil: OilPVT, weights=(0.5, 0.35, 0.15),
             # --- v23: robust permeability & PVI (no division-by-zero / NaN) ---
             if Q_x_avg > 1e-12 and np.isfinite(Q_x_avg) and K_0 > 0:
                 K_current = (nu * Q_x_avg) / (F_body * (nx * ny))
+                if (DEPRESS is not None and cumulative_volume_injected_m3 / max(V_pore_real_m3, 1e-300) < depress_pvi_cross(oil)
+                        and float(xp.sum(delta_deposit)) == 0.0 and store.n == 0):
+                    # v29: above the AOP nothing precipitates (verified by the AOP test), so the fill phase is clean flow; K_0 follows
+                    # it until the pressure drop.  This removes the slow post-warm-up flow relaxation (~0.3-0.5 % in K) from K/K0.
+                    K_0 = K_current
                 K_ratio = float(np.clip(K_current / K_0, 0.0, 1.5))
             else:
                 K_current = 0.0

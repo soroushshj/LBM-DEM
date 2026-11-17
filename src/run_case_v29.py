@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""v29 single case: one of the 8 approved geometries x light / heavy oil, depressurisation scenario, up to PVI 5.
+usage:  python run_case_v29.py OIL GEOMETRY        e.g.  python run_case_v29.py heavy stag_circle__phi40
+  OIL       : light | heavy
+  GEOMETRY  : stag_circle__phi24 stag_circle__phi40 circular__phi24 circular__phi40 elliptical__phi24 elliptical__phi40
+              random_circular__phi24 random_circular__phi40   (geometry_library_v29.npz, next to this file)
+Scenario (LBM_DEPRESS, default "1.0,0.05,300,0.5"): the oil enters at P_AOP+300 psi until the pore space has been filled once
+(PVI 1), the pressure of the whole domain then falls uniformly over 0.05 PVI to P_bubble + 0.5 (P_AOP - P_bubble) and stays.
+The run checkpoints every LBM_CKPT_SECONDS (default 1800 s) and RESUMES automatically when started again.
+env: LBM_TARGET_PVI (5)  LBM_USE_GPU (1)  LBM_MAX_ITER (safety cap, 20e6)"""
+import os, sys, time, json
+if len(sys.argv) != 3:
+    sys.exit(__doc__)
+OIL_KEY, GEOM = sys.argv[1], sys.argv[2]
+os.environ["LBM_GEOM_V29"] = GEOM
+os.environ.setdefault("LBM_DEPRESS", "1.0,0.05,300,0.5")
+os.environ.setdefault("LBM_OUT_SUFFIX", "_v29")
+import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import LBM_DEM_HCZ_v28_gpu as M
+
+if OIL_KEY not in ("light", "heavy"):
+    sys.exit("OIL must be light or heavy")
+with np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "geometry_library_v29.npz")) as _lib:
+    if GEOM not in _lib.files:
+        sys.exit(f"unknown geometry {GEOM}; available: {_lib.files}")
+
+if __name__ == "__main__":
+    oil = M.OIL_LIBRARY[OIL_KEY]
+    TARGET_PVI = float(os.environ.get("LBM_TARGET_PVI", "5"))
+    MAX_ITER = int(float(os.environ.get("LBM_MAX_ITER", "20e6")))
+    USE_GPU = os.environ.get("LBM_USE_GPU", "1") != "0"
+    run_tag = f"{OIL_KEY}__{GEOM}"
+    out_dir = os.path.join(M.OUTPUT_ROOT, run_tag); os.makedirs(out_dir, exist_ok=True)
+    ckpt = os.path.join(M.OUTPUT_ROOT, f"checkpoint_{run_tag}.pkl")
+    seed = M.stable_seed(run_tag); np.random.seed(seed)
+    print(f"===== v29 case {run_tag}: {oil.name} | AOP {oil.P_AOP_psi:.0f} psi, bubble {oil.P_bubble_psi:.0f} psi | "
+          f"scenario {os.environ['LBM_DEPRESS']} | target PVI {TARGET_PVI} | GPU={USE_GPU} | resume={os.path.exists(ckpt)} =====", flush=True)
+    t0 = time.time()
+    while True:
+        df, geom, orig, parts = M.run_simulation("low_quality", oil, max_iter=MAX_ITER, seed=seed, out_dir=out_dir, run_tag=run_tag,
+                                                 snapshot_interval=50000, target_pvi=TARGET_PVI, checkpoint_path=ckpt,
+                                                 max_wall_seconds=int(os.environ.get("LBM_CKPT_SECONDS", "1800")),
+                                                 use_gpu=USE_GPU, grain_shape="circular")
+        if not os.path.exists(ckpt):
+            break
+    if len(df):
+        df.to_csv(os.path.join(out_dir, f"Results_{run_tag}.csv"), index=False)
+        last = df.iloc[-1]
+        summ = {"case": run_tag, "PVI": float(last["PVI"]), "K_K0": float(last["Permeability_Ratio"]), "FDI_pct": float(last["FDI_Percent"]),
+                "PPR_pct": float(last["PPR_Percent"]), "mass_err_pct": float(last["Mass_Conservation_Error_Percent"]),
+                "births_above_AOP": int(last.get("Births_above_AOP", -1)), "minutes": round((time.time() - t0) / 60, 1)}
+        json.dump(summ, open(os.path.join(out_dir, "summary.json"), "w"), indent=1)
+        print("===== DONE", json.dumps(summ), flush=True)
+    else:
+        print("No results produced.", flush=True)
