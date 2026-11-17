@@ -64,5 +64,27 @@
   "how": "unchanged (v27 library low_quality)",
   "independent_paths": 3,
   "independent_paths_4cells_wide": 3
+ },
+ {
+  "key": "random_circular__phi24",
+  "porosity": 0.2397,
+  "percolates": true,
+  "throat_metric_cells": 4.0,
+  "wide_pore_space_single_region": true,
+  "isolated_pore_cells": 0,
+  "independent_paths": 2,
+  "independent_paths_4cells_wide": 2,
+  "how": "v27 library circular__low_quality (the approved 3-channel random packing); isolated pores and side regions reached only through < 4-cell passages filled (clean_v27_framework.py, porosity 0.410 -> 0.372); then 85 matrix grains r 2.5-7 attached in the pore bodies, each accepted only if >= 2 independent 4-cell paths remain (seed 41)"
+ },
+ {
+  "key": "random_circular__phi40",
+  "porosity": 0.3993,
+  "percolates": true,
+  "throat_metric_cells": 5.66,
+  "wide_pore_space_single_region": true,
+  "isolated_pore_cells": 0,
+  "independent_paths": 2,
+  "independent_paths_4cells_wide": 2,
+  "how": "v27 library circular__medium; cleaned the same way (0.485 -> 0.465); then 35 matrix grains r 3-7 (seed 43), >= 2 independent 4-cell paths"
  }
 ]
