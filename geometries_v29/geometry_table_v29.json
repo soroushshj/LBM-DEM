@@ -6,7 +6,9 @@
   "throat_metric_cells": 4.0,
   "wide_pore_space_single_region": true,
   "isolated_pore_cells": 0,
-  "how": "unchanged (v29)"
+  "how": "unchanged (v29)",
+  "independent_paths": 3,
+  "independent_paths_4cells_wide": 3
  },
  {
   "key": "stag_circle__phi40",
@@ -15,16 +17,20 @@
   "throat_metric_cells": 6.0,
   "wide_pore_space_single_region": true,
   "isolated_pore_cells": 0,
-  "how": "unchanged (v29)"
+  "how": "unchanged (v29)",
+  "independent_paths": 4,
+  "independent_paths_4cells_wide": 4
  },
  {
   "key": "circular__phi24",
-  "porosity": 0.2403,
+  "porosity": 0.2399,
   "percolates": true,
   "throat_metric_cells": 4.0,
   "wide_pore_space_single_region": true,
   "isolated_pore_cells": 0,
-  "how": "34 discs r 12-19 (gap 4.5, seed 21), 16 grain contacts, 108 matrix grains r 3-6 attached in the pore bodies: build_grain_matrix_v29.py circ 34 12 19 1 1 21 0.235 3 6 25000 (GAP=4.5)"
+  "how": "34 discs r 12-19 (gap 4.5, seed 21), 6 grain contacts, 99 matrix grains r 3-8 + 23 matrix grains r 2.5-4, each accepted only if >= 3 independent flow paths remain: MSEED=2 GAP=4.5 build_grain_matrix_v29.py circ 34 12 19 1 1 21 0.238 3 8 40000, then add_matrix(0.240, 2.5, 4.0, seed 77, min_paths=3)",
+  "independent_paths": 3,
+  "independent_paths_4cells_wide": 3
  },
  {
   "key": "circular__phi40",
@@ -33,16 +39,20 @@
   "throat_metric_cells": 4.47,
   "wide_pore_space_single_region": true,
   "isolated_pore_cells": 0,
-  "how": "34 separate discs r 12.1-19.2 cells, jammed random packing, gap 5.0 cells between all grains (seed 21)"
+  "how": "34 separate discs r 12.1-19.2 cells, jammed random packing, gap 5.0 cells between all grains (seed 21)",
+  "independent_paths": 3,
+  "independent_paths_4cells_wide": 3
  },
  {
   "key": "elliptical__phi24",
-  "porosity": 0.2409,
+  "porosity": 0.2457,
   "percolates": true,
   "throat_metric_cells": 4.0,
   "wide_pore_space_single_region": true,
   "isolated_pore_cells": 0,
-  "how": "22 ellipses equivalent r 16-24, aspect 1.6-2.4 (gap 5.5, seed 32), 1 grain contact, 111 matrix grains r 3-7: build_grain_matrix_v29.py ell 22 16 24 1.6 2.4 32 0.235 3 7 30000 (GAP=5.5)"
+  "how": "22 ellipses equivalent r 16-24, aspect 1.6-2.4 (gap 5.5, seed 32), no grain contacts, 114 matrix grains r 3-7, each accepted only if >= 3 independent flow paths remain: GAP=5.5 build_grain_matrix_v29.py ell 22 16 24 1.6 2.4 32 0.235 3 7 40000",
+  "independent_paths": 3,
+  "independent_paths_4cells_wide": 3
  },
  {
   "key": "elliptical__phi40",
@@ -51,6 +61,8 @@
   "throat_metric_cells": 6.32,
   "wide_pore_space_single_region": false,
   "isolated_pore_cells": 945,
-  "how": "unchanged (v27 library low_quality)"
+  "how": "unchanged (v27 library low_quality)",
+  "independent_paths": 3,
+  "independent_paths_4cells_wide": 3
  }
 ]

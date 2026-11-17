@@ -16,6 +16,7 @@ from scipy import ndimage
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import make_packed_v29 as P
 import make_grains_v29c as C
+from check_flow_paths_v29 import n_paths
 
 NX, NY = P.NX, P.NY
 ST8 = np.ones((3, 3), bool)
@@ -73,9 +74,10 @@ def disc_mask(cx, cy, r):
     dy = (jj - cy + NY / 2.0) % NY - NY / 2.0
     return (ii - cx) ** 2 + dy ** 2 <= r * r
 
-def add_matrix(pore, phi, rmin, rmax, seed, max_try=20000, log=None):
+def add_matrix(pore, phi, rmin, rmax, seed, max_try=20000, log=None, min_paths=0):
     rng = np.random.default_rng(seed); pore = pore.copy(); n_add = 0; tries = 0
     if not core_ok(pore): raise RuntimeError("framework: the 4-cell-wide pore space is not one connected inlet->outlet region")
+    if min_paths and n_paths(pore, True) < min_paths: raise RuntimeError(f"framework has fewer than {min_paths} independent flow paths")
     while pore.mean() > phi and tries < max_try:
         tries += 1
         r = rng.uniform(rmin, rmax)
@@ -91,6 +93,7 @@ def add_matrix(pore, phi, rmin, rmax, seed, max_try=20000, log=None):
         if not core_ok(trial): continue                                          # (b1) every pore body still reached through >= 4 cells
         w = int(r) + 16
         if local_passages(trial, x, y, w) > local_passages(pore, x, y, w): continue   # (b2) no new narrow slit/shortcut
+        if min_paths and n_paths(trial, True) < min_paths: continue                 # (c) keep >= min_paths independent inlet->outlet paths
         pore = trial; n_add += 1
         if log and n_add % 50 == 0: print(f"  matrix grains {n_add}, porosity {pore.mean():.4f}, tries {tries}", flush=True)
     return pore, n_add, tries
