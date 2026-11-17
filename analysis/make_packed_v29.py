@@ -209,7 +209,7 @@ def close_throats(lab, phi_target, seed, gmax=11.0, beta_node=1.5, beta_fill=5.0
                 if after.sum() == 0 or lost > (25 if stage == "edge" else 400): continue
                 if check_metric and not wide_path(after): continue
                 remove(tns)
-                if stage == "node": G.remove_node(v); n_node += 1
+                if stage == "node": G.remove_node(v); n_node += 1; pairs += [divmod(u[1], n) for u in tns]
                 else: n_edge += 1; pairs.append(divmod(v[1], n))
                 for u in [u for u in G if isinstance(u, tuple) and G.degree(u) == 0]: G.remove_node(u)
     n_sparse = 0

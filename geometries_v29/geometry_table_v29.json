@@ -1,48 +1,56 @@
 [
  {
-  "key": "stag_circle__phi40",
-  "porosity": 0.4007,
-  "percolates": true,
-  "throat_metric_cells": 6.0,
-  "connected_pore_fraction": 1.0
- },
- {
   "key": "stag_circle__phi24",
   "porosity": 0.2413,
   "percolates": true,
   "throat_metric_cells": 4.0,
-  "connected_pore_fraction": 1.0
+  "wide_pore_space_single_region": true,
+  "isolated_pore_cells": 0,
+  "how": "unchanged (v29)"
  },
  {
-  "key": "circular__phi40",
-  "porosity": 0.4104,
+  "key": "stag_circle__phi40",
+  "porosity": 0.4007,
   "percolates": true,
-  "throat_metric_cells": 6.32,
-  "connected_pore_fraction": 0.9195
+  "throat_metric_cells": 6.0,
+  "wide_pore_space_single_region": true,
+  "isolated_pore_cells": 0,
+  "how": "unchanged (v29)"
  },
  {
   "key": "circular__phi24",
-  "porosity": 0.2427,
+  "porosity": 0.2403,
   "percolates": true,
   "throat_metric_cells": 4.0,
-  "connected_pore_fraction": 1.0,
-  "overgrowth_cells": 4.243,
-  "protected_channel_halfwidth_cells": 2.0
+  "wide_pore_space_single_region": true,
+  "isolated_pore_cells": 0,
+  "how": "34 discs r 12-19 (gap 4.5, seed 21), 16 grain contacts, 108 matrix grains r 3-6 attached in the pore bodies: build_grain_matrix_v29.py circ 34 12 19 1 1 21 0.235 3 6 25000 (GAP=4.5)"
+ },
+ {
+  "key": "circular__phi40",
+  "porosity": 0.3986,
+  "percolates": true,
+  "throat_metric_cells": 4.47,
+  "wide_pore_space_single_region": true,
+  "isolated_pore_cells": 0,
+  "how": "34 separate discs r 12.1-19.2 cells, jammed random packing, gap 5.0 cells between all grains (seed 21)"
+ },
+ {
+  "key": "elliptical__phi24",
+  "porosity": 0.2409,
+  "percolates": true,
+  "throat_metric_cells": 4.0,
+  "wide_pore_space_single_region": true,
+  "isolated_pore_cells": 0,
+  "how": "22 ellipses equivalent r 16-24, aspect 1.6-2.4 (gap 5.5, seed 32), 1 grain contact, 111 matrix grains r 3-7: build_grain_matrix_v29.py ell 22 16 24 1.6 2.4 32 0.235 3 7 30000 (GAP=5.5)"
  },
  {
   "key": "elliptical__phi40",
   "porosity": 0.4036,
   "percolates": true,
   "throat_metric_cells": 6.32,
-  "connected_pore_fraction": 0.948
- },
- {
-  "key": "elliptical__phi24",
-  "porosity": 0.2469,
-  "percolates": true,
-  "throat_metric_cells": 4.47,
-  "connected_pore_fraction": 1.0,
-  "overgrowth_cells": 3.606,
-  "protected_channel_halfwidth_cells": 2.25
+  "wide_pore_space_single_region": false,
+  "isolated_pore_cells": 945,
+  "how": "unchanged (v27 library low_quality)"
  }
 ]
