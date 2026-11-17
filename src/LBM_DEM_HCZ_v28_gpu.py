@@ -605,8 +605,8 @@ KERNEL void lbm_collide(const double* g, const double* delta, const int* geom,
     const int solid = (geom[n] == 0);
     double p = 0.0, mx = 0.0, my = 0.0;
     for (q = 0; q < 9; ++q) { p += gl[q]; mx += gl[q] * CX[q]; my += gl[q] * CY[q]; }
-    double u = mx / rho0 + F_body / 2.0;
-    double v = my / rho0;
+    double u = mx / rho0 + (F_body + RF_HALF * rfx[n]) / 2.0;
+    double v = my / rho0 + RF_HALF * rfy[n] / 2.0;
     if (solid) { u = 0.0; v = 0.0; p = 0.0; }
     const double u2 = u * u + v * v;
     double pi_xy = 0.0;
@@ -721,6 +721,12 @@ KERNEL void lbm_stream_ibb(const double* g_post, const double* dsolid, double* g
     }
 }
 """
+
+# v29 (Guo-consistent reaction force): the half-force correction of the velocity now includes the particle reaction force,
+# exactly as for the body force, and the reaction is no longer pre-divided by (1 - s_minus/2).  Before, the velocity seen by the
+# particles lagged the reaction impulse by half a step (first-order, explicit coupling).  LBM_RF_LEGACY=1 restores v28.
+RF_LEGACY = bool(os.environ.get("LBM_RF_LEGACY"))
+_KERNEL_LBM = _KERNEL_LBM.replace("RF_HALF", "0.0" if RF_LEGACY else "1.0")
 
 _KERNEL_DEM = r"""
 KERNEL void attraction_field(const int* geom, double* min_d, double* anx, double* any_,
@@ -930,8 +936,9 @@ def _lbm_collide_ref(xp, g, delta, geom, rfx, rfy, F_body, tau, rho0, hydro_boos
     CY = xp.asarray(D2Q9_C[:, 1], dtype=float)
     CXY = (CX * CY).reshape((1, 1, 9))
     p = xp.sum(g, axis=2)
-    u = xp.sum(g * CX, axis=2) / rho0 + F_body / 2.0
-    v = xp.sum(g * CY, axis=2) / rho0
+    _h = 0.0 if RF_LEGACY else 1.0
+    u = xp.sum(g * CX, axis=2) / rho0 + (F_body + _h * rfx) / 2.0
+    v = xp.sum(g * CY, axis=2) / rho0 + _h * rfy / 2.0
     u = xp.where(fluid, u, 0.0)
     v = xp.where(fluid, v, 0.0)
     p = xp.where(fluid, p, 0.0)
@@ -2655,7 +2662,7 @@ def dem_particle_step_vectorized(particles, u, v, geometry, attachment_type_fiel
 
     # ---- نیروی واکنش روی سیال ----
     s_minus_local = 1.0 / (TRT_MAGIC_LAMBDA / (tau_fluid - 0.5) + 0.5)
-    denom = max((1.0 - 0.5 * s_minus_local) * uconv.rho_physical * dx ** 3 * (dx / dt), 1e-300)
+    denom = max((1.0 - 0.5 * s_minus_local if RF_LEGACY else 1.0) * uconv.rho_physical * dx ** 3 * (dx / dt), 1e-300)
     flat = ix * ny + iy
     reaction_force_x += np.bincount(flat, weights=-mass * dvx * (dx / dt) / denom,
                                     minlength=nx * ny).reshape(nx, ny)
@@ -3184,7 +3191,7 @@ def dem_step_device(store, backend, u, v, geometry, attachment_type_field, conta
 
     # ---- two-way reaction force on the fluid ----
     s_minus_local = 1.0 / (TRT_MAGIC_LAMBDA / (tau_fluid - 0.5) + 0.5)
-    denom = max((1.0 - 0.5 * s_minus_local) * uconv.rho_physical * dx ** 3 * (dx / dt), 1e-300)
+    denom = max((1.0 - 0.5 * s_minus_local if RF_LEGACY else 1.0) * uconv.rho_physical * dx ** 3 * (dx / dt), 1e-300)
     flat = ix * ny + iy
     if not os.environ.get("LBM_NO_REACTION"):
         # reaction on the fluid: spread with the same bilinear weights used for the interpolation (momentum conserving)
