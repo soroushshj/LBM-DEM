@@ -1665,6 +1665,17 @@ def generate_rock_geometry(rock_class, nx=300, ny=150, seed=0, grain_shape="circ
         geometry = np.array(img).T
         return np.where(geometry > 128, 1, 0)
 
+    if os.environ.get("LBM_GEOM_V29"):                        # v29: explicit geometry key, e.g. stag_circle__phi40 (geometry_library_v29.npz)
+        _p29 = os.path.join(_SCRIPT_DIR, "geometry_library_v29.npz")
+        if not os.path.exists(_p29):
+            raise FileNotFoundError(f"geometry_library_v29.npz not found next to the script ({_p29})")
+        with np.load(_p29) as lib:
+            key = os.environ["LBM_GEOM_V29"]
+            if key not in lib.files:
+                raise KeyError(f"{key} missing from geometry_library_v29.npz (available: {lib.files})")
+            if lib[key].shape != (nx, ny):
+                raise ValueError(f"v29 geometry {key} has shape {lib[key].shape}, expected {(nx, ny)}")
+            return lib[key].astype(np.int64)
     if rock_class not in ("low_quality", "medium", "high_quality"):
         raise ValueError(f"Unknown rock_class='{rock_class}'.")
     if grain_shape in STAGGERED_SHAPES:
@@ -3408,6 +3419,24 @@ def nucleate_device(store, backend, oil, P_field, C_dissolved_field, geometry, n
 
 
 
+# ---- AOP verification test (v29): LBM_AOP_TEST="frac,dP_psi" imposes the pressure  P(x) = P_AOP + dP*(1 - x/(frac*L)),
+#      i.e. P > P_AOP for x < frac*L and P < P_AOP after it, and switches the upstream precipitation off (f_pre = 0).
+#      Every precipitation event is recorded by x column in AOP_BIRTH so the test can check that nothing forms above the AOP.
+AOP_TEST = None
+if os.environ.get("LBM_AOP_TEST"):
+    _f, _d = os.environ["LBM_AOP_TEST"].split(",")
+    AOP_TEST = (float(_f), float(_d))
+    if not (0.0 < AOP_TEST[0] < 1.0 and AOP_TEST[1] > 0.0):
+        raise ValueError("LBM_AOP_TEST must be 'frac,dP_psi' with 0 < frac < 1 and dP_psi > 0")
+AOP_BIRTH = {"count": None, "mass_kg": None, "max_excess_wt_above_aop": 0.0, "max_excess_wt_below_aop": 0.0}
+
+
+def aop_test_pressure(oil, nx, ny, xp):
+    frac, dP_psi = AOP_TEST
+    xc = (xp.arange(nx, dtype=xp.float64) + 0.5) / nx
+    return xp.repeat((oil.P_AOP + dP_psi * PSI_TO_PA * (1.0 - xc / frac))[:, None], ny, axis=1)
+
+
 def parcel_mean_mass_kg():
     """E[W * m0] of the PSMP birth distribution (lognormal, median PSMP_MEDIAN_NM, sigma PSMP_SIGMA)."""
     return PARCEL_WEIGHT * (4.0 / 3.0) * np.pi * (PSMP_MEDIAN_NM * 1e-9 / 2.0) ** 3 * 1150.0 * np.exp(4.5 * PSMP_SIGMA ** 2)
@@ -3416,6 +3445,8 @@ def parcel_mean_mass_kg():
 def inlet_precipitated_fraction(oil):
     """Fraction of the feed asphaltene that has already precipitated upstream of the simulated window (first-order kinetics
     over the upstream residence time T_up = CORE_UPSTREAM_M / U_REAL).  0 in 'legacy' mode."""
+    if AOP_TEST is not None:
+        return 0.0                                         # AOP test: the feed enters above the onset pressure -> nothing has precipitated upstream
     if os.environ.get("LBM_FPRE_OVERRIDE"):
         return float(os.environ["LBM_FPRE_OVERRIDE"])      # benchmark harness only (filtration-theory check)
     if NUC_MODEL != "kinetic":
@@ -3437,6 +3468,10 @@ def nucleate_kinetic_device(store, oil, P_field, C_field, geometry, cell_oil_mas
     C_eq = oil.wt_asph * (1.0 - oil.stab_fraction * S_loc)
     fluid = (geometry == 1)
     excess = xp.where(fluid, xp.maximum(C_field - C_eq, 0.0), 0.0) / 100.0 * cell_oil_mass_kg
+    if AOP_TEST is not None:
+        _ex = xp.where(fluid, C_field - C_eq, -1e30); _above = P_field >= oil.P_AOP
+        AOP_BIRTH["max_excess_wt_above_aop"] = max(AOP_BIRTH["max_excess_wt_above_aop"], float(xp.max(xp.where(_above, _ex, -1e30))))
+        AOP_BIRTH["max_excess_wt_below_aop"] = max(AOP_BIRTH["max_excess_wt_below_aop"], float(xp.max(xp.where(~_above, _ex, -1e30))))
     m_mean = parcel_mean_mass_kg()
     m_cap = xp.minimum(m_mean, excess)
     p = xp.where(excess > 0.0, (dt_eff_s / TAU_PREC_S) * excess / xp.maximum(m_cap, 1e-300), 0.0)
@@ -3456,6 +3491,11 @@ def nucleate_kinetic_device(store, oil, P_field, C_field, geometry, cell_oil_mas
     valid = mass_new > 0
     C_field[xi, yi] = C_field[xi, yi] - xp.where(valid, mass_new / cell_oil_mass_kg * 100.0, 0.0)
     xv, yv = xi[valid].astype(xp.float64), yi[valid].astype(xp.float64)
+    if AOP_TEST is not None:
+        if AOP_BIRTH["count"] is None:
+            AOP_BIRTH["count"] = np.zeros(nx); AOP_BIRTH["mass_kg"] = np.zeros(nx)
+        _xi = to_numpy(xi[valid]).astype(np.int64)
+        np.add.at(AOP_BIRTH["count"], _xi, 1.0); np.add.at(AOP_BIRTH["mass_kg"], _xi, to_numpy(mass_new[valid]))
     if NEW_CAPTURE and dx is not None:
         # v28: the dissolved asphaltene is uniform inside the cell -> the precipitate appears at a uniformly random position in the cell,
         # outside the excluded volume of the walls (centre farther than its radius from every solid face)
@@ -3884,6 +3924,8 @@ def run_simulation(rock_class, oil: OilPVT, weights=(0.5, 0.35, 0.15),
         # ---------------- thermodynamics + dissolved-phase transport ----------------
         flow_scale = 1.0 / agg_time_scale          # v28: laboratory/simulation speed ratio (Stokes similarity)
         P_field = oil.P_bubble + p * (uconv.rho_physical * (uconv.dx / uconv.dt) ** 2) * flow_scale
+        if AOP_TEST is not None:
+            P_field = aop_test_pressure(oil, nx, ny, xp)
         curv_field = local_curvature_field(geometry, backend)
         grad_Px_lbm, grad_Py_lbm = central_gradient(p, backend)
         if FILTRATION_TEST_N > 0:

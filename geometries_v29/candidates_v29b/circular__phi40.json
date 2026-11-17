@@ -1,0 +1,26 @@
+{
+ "throats_total": 154,
+ "throats_closed": 30,
+ "pore_bodies_removed": 0,
+ "contact_necks": 14,
+ "rim_cement_cells": 0.0,
+ "porosity_before_rim": 0.3989,
+ "key": "circular__phi40",
+ "grains": 64,
+ "grain_r_cells": [
+  8.87,
+  13.86
+ ],
+ "aspect": [
+  1.0,
+  1.0
+ ],
+ "open_gap_cells": 5.0,
+ "seed": 11,
+ "contacts_requested": 14,
+ "jam_scale": 1.109,
+ "porosity_before_trim": 0.4433,
+ "porosity": 0.3989,
+ "percolates": true,
+ "throat_metric_cells": 4.47
+}
