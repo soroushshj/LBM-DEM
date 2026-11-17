@@ -3428,6 +3428,36 @@ if os.environ.get("LBM_AOP_TEST"):
     AOP_TEST = (float(_f), float(_d))
     if not (0.0 < AOP_TEST[0] < 1.0 and AOP_TEST[1] > 0.0):
         raise ValueError("LBM_AOP_TEST must be 'frac,dP_psi' with 0 < frac < 1 and dP_psi > 0")
+# ---- v29 depressurisation scenario: LBM_DEPRESS="pvi_hold,pvi_ramp,dP_above_psi,frac_low"  (default "0.05,0.05,300,0.5")
+#      The whole domain (and the oil upstream of it) is at P_hi = P_AOP + dP_above until PVI = pvi_hold (1 % of a 5-PVI run),
+#      then the pressure falls linearly in time, uniformly in space, to P_lo = P_bubble + frac_low*(P_AOP - P_bubble) over
+#      pvi_ramp, and stays there.  P_lo is kept above the bubble point (the LBM is single-phase: no gas).  The feed entering the
+#      window has been below the AOP for t_b = min(time since the AOP was crossed, T_up); its precipitated fraction is
+#      f_pre = stab_fraction * S(P) * (1 - exp(-t_b / TAU_PREC_S))  -- the same first-order kinetics as inside the window.
+DEPRESS = None
+if os.environ.get("LBM_DEPRESS") is not None:
+    _v = [float(q) for q in (os.environ["LBM_DEPRESS"] or "0.05,0.05,300,0.5").split(",")]
+    if len(_v) != 4 or _v[0] < 0 or _v[1] <= 0 or _v[2] <= 0 or not (0.0 <= _v[3] < 1.0):
+        raise ValueError("LBM_DEPRESS must be 'pvi_hold,pvi_ramp,dP_above_psi,frac_low' with pvi_ramp>0, dP_above>0, 0<=frac_low<1")
+    DEPRESS = dict(pvi_hold=_v[0], pvi_ramp=_v[1], dP_above_psi=_v[2], frac_low=_v[3])
+    if AOP_TEST is not None:
+        raise ValueError("LBM_DEPRESS and LBM_AOP_TEST are mutually exclusive")
+
+
+def depress_pressure_pa(oil, pvi):
+    P_hi = oil.P_AOP + DEPRESS["dP_above_psi"] * PSI_TO_PA
+    P_lo = oil.P_bubble + DEPRESS["frac_low"] * (oil.P_AOP - oil.P_bubble)
+    a = min(max((pvi - DEPRESS["pvi_hold"]) / DEPRESS["pvi_ramp"], 0.0), 1.0)
+    return P_hi + a * (P_lo - P_hi)
+
+
+def depress_pvi_cross(oil):
+    """PVI at which the falling pressure reaches the AOP"""
+    P_hi = oil.P_AOP + DEPRESS["dP_above_psi"] * PSI_TO_PA
+    P_lo = oil.P_bubble + DEPRESS["frac_low"] * (oil.P_AOP - oil.P_bubble)
+    return DEPRESS["pvi_hold"] + DEPRESS["pvi_ramp"] * (P_hi - oil.P_AOP) / (P_hi - P_lo)
+
+
 AOP_BIRTH = {"count": None, "mass_kg": None, "max_excess_wt_above_aop": 0.0, "max_excess_wt_below_aop": 0.0}
 
 
@@ -3445,8 +3475,8 @@ def parcel_mean_mass_kg():
 def inlet_precipitated_fraction(oil):
     """Fraction of the feed asphaltene that has already precipitated upstream of the simulated window (first-order kinetics
     over the upstream residence time T_up = CORE_UPSTREAM_M / U_REAL).  0 in 'legacy' mode."""
-    if AOP_TEST is not None:
-        return 0.0                                         # AOP test: the feed enters above the onset pressure -> nothing has precipitated upstream
+    if AOP_TEST is not None or DEPRESS is not None:
+        return 0.0                                         # the feed starts above the onset pressure -> nothing has precipitated upstream
     if os.environ.get("LBM_FPRE_OVERRIDE"):
         return float(os.environ["LBM_FPRE_OVERRIDE"])      # benchmark harness only (filtration-theory check)
     if NUC_MODEL != "kinetic":
@@ -3472,7 +3502,7 @@ def nucleate_kinetic_device(store, oil, P_field, C_field, geometry, cell_oil_mas
     _exc_wt = C_field - C_eq
     _exc_wt = xp.where(_exc_wt > 1e-9 * oil.wt_asph, _exc_wt, 0.0)
     excess = xp.where(fluid, _exc_wt, 0.0) / 100.0 * cell_oil_mass_kg
-    if AOP_TEST is not None:
+    if AOP_TEST is not None or DEPRESS is not None:
         _ex = xp.where(fluid, C_field - C_eq, -1e30); _above = P_field >= oil.P_AOP
         AOP_BIRTH["max_excess_wt_above_aop"] = max(AOP_BIRTH["max_excess_wt_above_aop"], float(xp.max(xp.where(_above, _ex, -1e30))))
         AOP_BIRTH["max_excess_wt_below_aop"] = max(AOP_BIRTH["max_excess_wt_below_aop"], float(xp.max(xp.where(~_above, _ex, -1e30))))
@@ -3495,7 +3525,10 @@ def nucleate_kinetic_device(store, oil, P_field, C_field, geometry, cell_oil_mas
     valid = mass_new > 0
     C_field[xi, yi] = C_field[xi, yi] - xp.where(valid, mass_new / cell_oil_mass_kg * 100.0, 0.0)
     xv, yv = xi[valid].astype(xp.float64), yi[valid].astype(xp.float64)
-    if AOP_TEST is not None:
+    if AOP_TEST is not None or DEPRESS is not None:
+        if DEPRESS is not None:                            # births at a pressure >= AOP (must stay 0) vs below it
+            _ab = bool(float(xp.max(P_field)) >= oil.P_AOP)
+            AOP_BIRTH["births_above_aop" if _ab else "births_below_aop"] = AOP_BIRTH.get("births_above_aop" if _ab else "births_below_aop", 0) + int(valid.sum())
         if AOP_BIRTH["count"] is None:
             AOP_BIRTH["count"] = np.zeros(nx); AOP_BIRTH["mass_kg"] = np.zeros(nx)
         _xi = to_numpy(xi[valid]).astype(np.int64)
@@ -3930,6 +3963,19 @@ def run_simulation(rock_class, oil: OilPVT, weights=(0.5, 0.35, 0.15),
         P_field = oil.P_bubble + p * (uconv.rho_physical * (uconv.dx / uconv.dt) ** 2) * flow_scale
         if AOP_TEST is not None:
             P_field = aop_test_pressure(oil, nx, ny, xp)
+        if DEPRESS is not None:
+            _pvi_now = cumulative_volume_injected_m3 / V_pore_real_m3 if V_pore_real_m3 > 0 else 0.0
+            _P_s = depress_pressure_pa(oil, _pvi_now)
+            P_field = xp.full((nx, ny), _P_s)
+            _pc = depress_pvi_cross(oil)
+            if _pvi_now > _pc and DEPRESS.get("t_lab_per_pvi"):
+                _t_b = min((_pvi_now - _pc) * DEPRESS["t_lab_per_pvi"], CORE_UPSTREAM_M / U_REAL_M_S)
+                _S = float(oil.precipitation_envelope_field(np.array(_P_s)))
+                f_pre_in = float(oil.stab_fraction * _S * (1.0 - np.exp(-_t_b / TAU_PREC_S)))
+            else:
+                f_pre_in = 0.0
+            C_in_wt = oil.wt_asph * (1.0 - f_pre_in)
+            DEPRESS["P_psi"] = _P_s / PSI_TO_PA; DEPRESS["f_pre"] = f_pre_in
         curv_field = local_curvature_field(geometry, backend)
         grad_Px_lbm, grad_Py_lbm = central_gradient(p, backend)
         if FILTRATION_TEST_N > 0:
@@ -4001,6 +4047,8 @@ def run_simulation(rock_class, oil: OilPVT, weights=(0.5, 0.35, 0.15),
                 cumulative_volume_injected_m3 += delta_V_m3
             PVI = (cumulative_volume_injected_m3 / V_pore_real_m3
                    if (V_pore_real_m3 > 0 and np.isfinite(cumulative_volume_injected_m3)) else 0.0)
+            if DEPRESS is not None and np.isfinite(Q_real_m3_s) and Q_real_m3_s > 0:
+                DEPRESS["t_lab_per_pvi"] = V_pore_real_m3 / Q_real_m3_s * agg_time_scale   # laboratory seconds per window pore volume
             reached_target_pvi = (target_pvi is not None) and (PVI >= target_pvi)
 
             n_deposited_binary = int(xp.sum((original_geometry == 1) & (geometry == 0)))
@@ -4053,10 +4101,14 @@ def run_simulation(rock_class, oil: OilPVT, weights=(0.5, 0.35, 0.15),
                 # erosion criterion made visible: laboratory wall shear stress vs the cohesive strength of an asphaltene contact (F_c/(pi a0^2) = 1.5*gamma/a0)
                 'Max_WallShear_Pa_lab': float(xp.max(shear_stress_field)) * uconv.rho_physical * (uconv.dx / uconv.dt) ** 2 * flow_scale,
                 'Cohesive_Strength_Pa': 1.5 * oil.gamma_surface_J_m2 / (PSMP_MEDIAN_NM * 1e-9 / 2.0),
+                **({'Pressure_psi': DEPRESS.get('P_psi', float('nan')), 'Inlet_f_pre': DEPRESS.get('f_pre', 0.0),
+                    'Births_above_AOP': AOP_BIRTH.get('births_above_aop', 0), 'Births_below_AOP': AOP_BIRTH.get('births_below_aop', 0),
+                    'Lab_time_s': step * uconv.dt * agg_time_scale} if DEPRESS is not None else {}),
             })
             print(f"[{run_tag}] Step {step:5d} | PVI={PVI:7.3f} | K/K0: {K_ratio:.4f} | FDI: {FDI_percent:5.2f}% "
                   f"| PPR: {PPR_percent:5.2f}% | Particles: {n_suspended} | Dissolved wt%: {mean_dissolved_wt:.3f} "
-                  f"| Mass err: {mass_conservation_error_pct:+.2f}%")
+                  f"| Mass err: {mass_conservation_error_pct:+.2f}%"
+                  + (f" | P={DEPRESS.get('P_psi', float('nan')):.0f} psi f_pre={DEPRESS.get('f_pre', 0.0):.4f} births>=AOP={AOP_BIRTH.get('births_above_aop', 0)}" if DEPRESS is not None else ""))
             if os.environ.get("LBM_DEBUG"):
                 _dd = delta_deposit
                 _imax = int(xp.argmax(_dd))
