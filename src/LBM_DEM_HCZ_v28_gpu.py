@@ -3096,8 +3096,22 @@ def dem_step_device(store, backend, u, v, geometry, attachment_type_field, conta
 
     # ---- drag (exact analytical relaxation) ----
     cic_idx, cic_w = _cic_stencil(xp, x, y, geometry)
-    u_f = (cic_w * u.reshape(-1)[cic_idx]).sum(axis=0)
-    v_f = (cic_w * v.reshape(-1)[cic_idx]).sum(axis=0)
+    if os.environ.get("LBM_GATHER_RAW"):
+        u_g, v_g = u, v
+    else:
+        # v29 FIX (numerical blow-up in random packings, diagnosed 2026-11-17): the reaction force is spread with
+        # S = P o CIC^T  (P = fluid-renormalised 3x3 binomial smoothing), but the fluid velocity was gathered with the raw CIC only.
+        # The two operators were not adjoint, so the particle-fluid loop could feed energy into the x-Nyquist (2dx) mode of the
+        # lattice; seen in the inlet columns (where freshly injected parcels sit) and wrapped to the outlet by the periodic lattice:
+        # u = A(-1)^x growing ~exponentially with LBM_NO_REACTION=1 stable (same case, same seed).  The gather now uses the adjoint
+        # G = CIC o P^T :  P^T u = S3(m u) / S3(m)  on fluid nodes (the fluid-weighted average over the same 3x3 stencil), so the
+        # coupled drag exchange is passive (cannot create kinetic energy) and the 2dx mode is not sampled by the particles.
+        _m = (geometry == 1).astype(u.dtype)
+        _nrm = xp.maximum(_smooth3(xp, _m), 1e-12)
+        u_g = xp.where(_m > 0, _smooth3(xp, u * _m) / _nrm, 0.0)
+        v_g = xp.where(_m > 0, _smooth3(xp, v * _m) / _nrm, 0.0)
+    u_f = (cic_w * u_g.reshape(-1)[cic_idx]).sum(axis=0)
+    v_f = (cic_w * v_g.reshape(-1)[cic_idx]).sum(axis=0)
     if NEW_CAPTURE and WALL_NOSLIP:
         u_f, v_f = _noslip_velocity(xp, x, y, geometry, u_f, v_f)
     r_m = d_nm * 1e-9 / 2.0
