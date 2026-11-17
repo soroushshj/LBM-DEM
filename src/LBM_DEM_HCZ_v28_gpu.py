@@ -3467,7 +3467,11 @@ def nucleate_kinetic_device(store, oil, P_field, C_field, geometry, cell_oil_mas
     S_loc = oil.precipitation_envelope_field(P_field)
     C_eq = oil.wt_asph * (1.0 - oil.stab_fraction * S_loc)
     fluid = (geometry == 1)
-    excess = xp.where(fluid, xp.maximum(C_field - C_eq, 0.0), 0.0) / 100.0 * cell_oil_mass_kg
+    # v29 fix (found by the AOP test): a round-off excess (~1e-14 wt%) used to give the full event probability dt_eff/TAU with a
+    # near-zero parcel mass, i.e. 'ghost' particles even above the onset pressure.  Excess below 1e-9 of the asphaltene content is zero.
+    _exc_wt = C_field - C_eq
+    _exc_wt = xp.where(_exc_wt > 1e-9 * oil.wt_asph, _exc_wt, 0.0)
+    excess = xp.where(fluid, _exc_wt, 0.0) / 100.0 * cell_oil_mass_kg
     if AOP_TEST is not None:
         _ex = xp.where(fluid, C_field - C_eq, -1e30); _above = P_field >= oil.P_AOP
         AOP_BIRTH["max_excess_wt_above_aop"] = max(AOP_BIRTH["max_excess_wt_above_aop"], float(xp.max(xp.where(_above, _ex, -1e30))))

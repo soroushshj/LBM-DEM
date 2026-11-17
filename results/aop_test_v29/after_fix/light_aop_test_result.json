@@ -1,0 +1,15 @@
+{
+ "oil": "light",
+ "P_AOP_psi": 4400,
+ "P_in_psi": 4698.49999985,
+ "P_out_psi": 3801.499910149991,
+ "last_column_above_AOP": 99,
+ "steps": 30000,
+ "births_above_AOP": 0.0,
+ "births_below_AOP": 239.0,
+ "first_birth_column": 102,
+ "max_excess_wt_above_AOP": 1.2545520178264269e-14,
+ "max_excess_wt_below_AOP": 0.11591166583096812,
+ "verdict": "PASS",
+ "wall_seconds": 1905.1
+}
