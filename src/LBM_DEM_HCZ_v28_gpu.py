@@ -3458,9 +3458,14 @@ if os.environ.get("LBM_AOP_TEST"):
 DEPRESS = None
 if os.environ.get("LBM_DEPRESS") is not None:
     _v = [float(q) for q in (os.environ["LBM_DEPRESS"] or "1.0,0.05,300,0.5").split(",")]
-    if len(_v) != 4 or _v[0] < 0 or _v[1] <= 0 or _v[2] <= 0 or not (0.0 <= _v[3] < 1.0):
-        raise ValueError("LBM_DEPRESS must be 'pvi_hold,pvi_ramp,dP_above_psi,frac_low' with pvi_ramp>0, dP_above>0, 0<=frac_low<1")
+    if len(_v) not in (4, 6) or _v[0] < 0 or _v[1] <= 0 or _v[2] <= 0 or not (0.0 <= _v[3] < 1.0):
+        raise ValueError("LBM_DEPRESS must be 'pvi_hold,pvi_ramp,dP_above_psi,frac_low[,P_start_psi,rate_psi_per_pvi]'")
     DEPRESS = dict(pvi_hold=_v[0], pvi_ramp=_v[1], dP_above_psi=_v[2], frac_low=_v[3])
+    if len(_v) == 6:
+        # v30 common pressure path: every oil starts at the SAME pressure P_start (above all onset pressures) and the pressure
+        # falls at the SAME rate (psi per PVI), as in one reservoir being depleted.  The oil with the higher AOP (the light,
+        # saturate-rich oil; de Boer) therefore reaches its onset first.  Each oil is followed down to its own P_lo.
+        DEPRESS.update(P_start_psi=_v[4], rate_psi_per_pvi=_v[5])
     if AOP_TEST is not None:
         raise ValueError("LBM_DEPRESS and LBM_AOP_TEST are mutually exclusive")
 
@@ -3478,18 +3483,28 @@ def da_compress_factor(nx, dx):
     return CORE_UPSTREAM_M / (nx * dx) if v == "auto" else float(v)
 
 
-def depress_pressure_pa(oil, pvi):
-    P_hi = oil.P_AOP + DEPRESS["dP_above_psi"] * PSI_TO_PA
+def _depress_limits(oil):
     P_lo = oil.P_bubble + DEPRESS["frac_low"] * (oil.P_AOP - oil.P_bubble)
-    a = min(max((pvi - DEPRESS["pvi_hold"]) / DEPRESS["pvi_ramp"], 0.0), 1.0)
+    if "P_start_psi" in DEPRESS:
+        P_hi = DEPRESS["P_start_psi"] * PSI_TO_PA
+        if P_hi <= oil.P_AOP:
+            raise ValueError(f"P_start {DEPRESS['P_start_psi']} psi is not above the AOP of {oil.name} ({oil.P_AOP_psi} psi)")
+        ramp = (P_hi - P_lo) / (DEPRESS["rate_psi_per_pvi"] * PSI_TO_PA)
+    else:
+        P_hi = oil.P_AOP + DEPRESS["dP_above_psi"] * PSI_TO_PA; ramp = DEPRESS["pvi_ramp"]
+    return P_hi, P_lo, ramp
+
+
+def depress_pressure_pa(oil, pvi):
+    P_hi, P_lo, ramp = _depress_limits(oil)
+    a = min(max((pvi - DEPRESS["pvi_hold"]) / ramp, 0.0), 1.0)
     return P_hi + a * (P_lo - P_hi)
 
 
 def depress_pvi_cross(oil):
     """PVI at which the falling pressure reaches the AOP"""
-    P_hi = oil.P_AOP + DEPRESS["dP_above_psi"] * PSI_TO_PA
-    P_lo = oil.P_bubble + DEPRESS["frac_low"] * (oil.P_AOP - oil.P_bubble)
-    return DEPRESS["pvi_hold"] + DEPRESS["pvi_ramp"] * (P_hi - oil.P_AOP) / (P_hi - P_lo)
+    P_hi, P_lo, ramp = _depress_limits(oil)
+    return DEPRESS["pvi_hold"] + ramp * (P_hi - oil.P_AOP) / (P_hi - P_lo)
 
 
 AOP_BIRTH = {"count": None, "mass_kg": None, "max_excess_wt_above_aop": 0.0, "max_excess_wt_below_aop": 0.0}

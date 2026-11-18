@@ -5,8 +5,10 @@ usage:  python run_case_v30.py OIL GEOMETRY        e.g.  python run_case_v30.py 
   OIL       : light | heavy
   GEOMETRY  : stag_circle__phi24 stag_circle__phi29 stag_circle__phi39 stag_square__phi19 stag_square__phi29 stag_square__phi39
               elliptical__phi24 elliptical__phi40 random_circular__phi24 random_circular__phi40   (geometry_library_v30.npz)
-Scenario (LBM_DEPRESS, default "1.0,0.05,300,0.5"): the oil enters at P_AOP+300 psi until the pore space has been filled once
-(PVI 1), the pressure of the whole domain then falls uniformly over 0.05 PVI to P_bubble + 0.5 (P_AOP - P_bubble) and stays.
+Scenario (LBM_DEPRESS, default "1.0,0.05,300,0.5,4700,24000"): both oils enter at the SAME pressure 4700 psi (above both onset
+pressures) until the pore space has been filled once (PVI 1); the pressure of the whole domain then falls uniformly at the
+SAME rate (24000 psi per PVI) to P_bubble + 0.5 (P_AOP - P_bubble) of each oil (light 3500, heavy 2400 psi) and stays.
+The light oil (AOP 4400) crosses its onset at PVI 1.0125, the heavy oil (AOP 3000) at PVI 1.071.
 The run checkpoints every LBM_CKPT_SECONDS (default 1800 s) and RESUMES automatically when started again.
 env: LBM_WALL_BUDGET (seconds; exit after the next checkpoint)  LBM_TARGET_PVI (5)  LBM_USE_GPU (1)  LBM_MAX_ITER (safety cap, 20e6)"""
 import os, sys, time, json
@@ -16,7 +18,7 @@ OIL_KEY, GEOM = sys.argv[1], sys.argv[2]
 os.environ["LBM_GEOM_V29"] = GEOM
 os.environ["LBM_GEOM_LIB"] = "geometry_library_v30.npz"
 os.environ.setdefault("LBM_DA_COMPRESS", "auto")
-os.environ.setdefault("LBM_DEPRESS", "1.0,0.05,300,0.5")
+os.environ.setdefault("LBM_DEPRESS", "1.0,0.05,300,0.5,4700,24000")   # common path: start 4700 psi, 24000 psi per PVI
 os.environ.setdefault("LBM_OUT_SUFFIX", "_v30")
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
