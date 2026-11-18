@@ -1,0 +1,122 @@
+[
+ {
+  "key": "stag_circle__phi24",
+  "porosity": 0.2413,
+  "throat_metric_cells": 4.0,
+  "wide_pore_space_single_region": true,
+  "isolated_pore_cells": 0,
+  "independent_paths_4cells_wide": 3,
+  "design": "v29 approved (lowest porosity a staggered circle lattice reaches in 300x150 with 4-cell throats)"
+ },
+ {
+  "key": "stag_circle__phi29",
+  "porosity": 0.2901,
+  "throat_metric_cells": 4.47,
+  "wide_pore_space_single_region": true,
+  "isolated_pore_cells": 0,
+  "independent_paths_4cells_wide": 3,
+  "design": {
+   "grains_per_column": 3,
+   "columns": 7,
+   "half_size_cells": 22.0,
+   "vertical_gap_cells": 6.0,
+   "column_spacing_cells": 42.857142857142854
+  }
+ },
+ {
+  "key": "stag_circle__phi39",
+  "porosity": 0.3867,
+  "throat_metric_cells": 8.25,
+  "wide_pore_space_single_region": true,
+  "isolated_pore_cells": 0,
+  "independent_paths_4cells_wide": 3,
+  "design": {
+   "grains_per_column": 3,
+   "columns": 7,
+   "half_size_cells": 20.5,
+   "vertical_gap_cells": 9.0,
+   "column_spacing_cells": 42.857142857142854
+  }
+ },
+ {
+  "key": "stag_square__phi19",
+  "porosity": 0.184,
+  "throat_metric_cells": 4.0,
+  "wide_pore_space_single_region": true,
+  "isolated_pore_cells": 0,
+  "independent_paths_4cells_wide": 4,
+  "design": {
+   "grains_per_column": 4,
+   "columns": 8,
+   "half_size_cells": 16.75,
+   "vertical_gap_cells": 4.0,
+   "column_spacing_cells": 37.5
+  }
+ },
+ {
+  "key": "stag_square__phi29",
+  "porosity": 0.2944,
+  "throat_metric_cells": 8.0,
+  "wide_pore_space_single_region": true,
+  "isolated_pore_cells": 0,
+  "independent_paths_4cells_wide": 3,
+  "design": {
+   "grains_per_column": 3,
+   "columns": 6,
+   "half_size_cells": 20.5,
+   "vertical_gap_cells": 9.0,
+   "column_spacing_cells": 50.0
+  }
+ },
+ {
+  "key": "stag_square__phi39",
+  "porosity": 0.3968,
+  "throat_metric_cells": 8.0,
+  "wide_pore_space_single_region": true,
+  "isolated_pore_cells": 0,
+  "independent_paths_4cells_wide": 4,
+  "design": {
+   "grains_per_column": 4,
+   "columns": 8,
+   "half_size_cells": 14.5,
+   "vertical_gap_cells": 8.5,
+   "column_spacing_cells": 37.5
+  }
+ },
+ {
+  "key": "elliptical__phi24",
+  "porosity": 0.2457,
+  "throat_metric_cells": 4.0,
+  "wide_pore_space_single_region": true,
+  "isolated_pore_cells": 0,
+  "independent_paths_4cells_wide": 3,
+  "design": "v29 approved, unchanged: 22 ellipses equivalent r 16-24, aspect 1.6-2.4 (gap 5.5, seed 32), no grain contacts, 114 matrix grains r 3-7, each accepted only if >= 3 independent flow paths remain: GAP=5.5 build_grain_matrix_v29.py ell 22 16 24 1.6 2.4 32 0.235 3 7 40000"
+ },
+ {
+  "key": "elliptical__phi40",
+  "porosity": 0.4036,
+  "throat_metric_cells": 6.32,
+  "wide_pore_space_single_region": false,
+  "isolated_pore_cells": 945,
+  "independent_paths_4cells_wide": 3,
+  "design": "v29 approved, unchanged: unchanged (v27 library low_quality)"
+ },
+ {
+  "key": "random_circular__phi24",
+  "porosity": 0.2397,
+  "throat_metric_cells": 4.0,
+  "wide_pore_space_single_region": true,
+  "isolated_pore_cells": 0,
+  "independent_paths_4cells_wide": 2,
+  "design": "v29 approved, unchanged: v27 library circular__low_quality (the approved 3-channel random packing); isolated pores and side regions reached only through < 4-cell passages filled (clean_v27_framework.py, porosity 0.410 -> 0.372); then 85 matrix grains r 2.5-7 attached in the pore bodies, each accepted only if >= 2 independent 4-cell paths remain (seed 41)"
+ },
+ {
+  "key": "random_circular__phi40",
+  "porosity": 0.3993,
+  "throat_metric_cells": 5.66,
+  "wide_pore_space_single_region": true,
+  "isolated_pore_cells": 0,
+  "independent_paths_4cells_wide": 2,
+  "design": "v29 approved, unchanged: v27 library circular__medium; cleaned the same way (0.485 -> 0.465); then 35 matrix grains r 3-7 (seed 43), >= 2 independent 4-cell paths"
+ }
+]

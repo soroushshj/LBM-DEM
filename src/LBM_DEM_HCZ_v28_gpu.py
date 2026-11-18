@@ -1673,13 +1673,13 @@ def generate_rock_geometry(rock_class, nx=300, ny=150, seed=0, grain_shape="circ
         return np.where(geometry > 128, 1, 0)
 
     if os.environ.get("LBM_GEOM_V29"):                        # v29: explicit geometry key, e.g. stag_circle__phi40 (geometry_library_v29.npz)
-        _p29 = os.path.join(_SCRIPT_DIR, "geometry_library_v29.npz")
+        _p29 = os.path.join(_SCRIPT_DIR, os.environ.get("LBM_GEOM_LIB", "geometry_library_v29.npz"))
         if not os.path.exists(_p29):
-            raise FileNotFoundError(f"geometry_library_v29.npz not found next to the script ({_p29})")
+            raise FileNotFoundError(f"geometry library not found next to the script ({_p29})")
         with np.load(_p29) as lib:
             key = os.environ["LBM_GEOM_V29"]
             if key not in lib.files:
-                raise KeyError(f"{key} missing from geometry_library_v29.npz (available: {lib.files})")
+                raise KeyError(f"{key} missing from {os.path.basename(_p29)} (available: {lib.files})")
             if lib[key].shape != (nx, ny):
                 raise ValueError(f"v29 geometry {key} has shape {lib[key].shape}, expected {(nx, ny)}")
             return lib[key].astype(np.int64)
@@ -3465,6 +3465,19 @@ if os.environ.get("LBM_DEPRESS") is not None:
         raise ValueError("LBM_DEPRESS and LBM_AOP_TEST are mutually exclusive")
 
 
+# ---- v30 Damkoehler time compression (approved by the supervisor, 2026-11-18): LBM_DA_COMPRESS = N
+#      The window is L_w = 450 um long; one window pore volume passes in ~6.4 laboratory seconds, while the precipitation
+#      time constant is TAU_PREC_S = 600 s, so in 5 window-PVI almost nothing can precipitate.  In a core of length
+#      L_core = CORE_UPSTREAM_M one pore volume takes N = L_core / L_w window-PVI.  With compression, every chemical/colloidal
+#      clock (precipitation inside the window, aggregation, age of the feed below the AOP) runs N times faster than the
+#      flow clock, so that the Damkoehler number  Da = t_flow / TAU  of the window equals that of the core: one window-PVI
+#      corresponds to one core-PVI of reaction progress.  Transport (flow, Stokes similarity, capture) is NOT scaled and the
+#      particle concentration is the physical one.  "auto" (default with LBM_DEPRESS) = CORE_UPSTREAM_M / (nx dx); 1 = off.
+def da_compress_factor(nx, dx):
+    v = os.environ.get("LBM_DA_COMPRESS", "auto" if DEPRESS is not None else "1")
+    return CORE_UPSTREAM_M / (nx * dx) if v == "auto" else float(v)
+
+
 def depress_pressure_pa(oil, pvi):
     P_hi = oil.P_AOP + DEPRESS["dP_above_psi"] * PSI_TO_PA
     P_lo = oil.P_bubble + DEPRESS["frac_low"] * (oil.P_AOP - oil.P_bubble)
@@ -3892,6 +3905,10 @@ def run_simulation(rock_class, oil: OilPVT, weights=(0.5, 0.35, 0.15),
     C_dissolved_field = _to_dev(xp, C_h, xp.float64)
     u_old = _to_dev(xp, u_old_h, xp.float64)
     agg_time_scale = None          # U_sim / U_real, fixed once the flow is steady (see aggregate_step)
+    DA_N = da_compress_factor(nx, uconv.dx)
+    if DA_N != 1.0:
+        print(f"Damkoehler time compression: chemical/colloidal clocks x{DA_N:.1f} (1 window-PVI = 1 core-PVI of reaction progress, "
+              f"L_core = {CORE_UPSTREAM_M*100:.1f} cm, L_window = {nx*uconv.dx*1e6:.0f} um)")
     zero_sink = xp.zeros((nx, ny))
     g_buf = xp.empty_like(g)
     rho0 = 1.0
@@ -3990,7 +4007,9 @@ def run_simulation(rock_class, oil: OilPVT, weights=(0.5, 0.35, 0.15),
             P_field = xp.full((nx, ny), _P_s)
             _pc = depress_pvi_cross(oil)
             if _pvi_now > _pc and DEPRESS.get("t_lab_per_pvi"):
-                _t_b = min((_pvi_now - _pc) * DEPRESS["t_lab_per_pvi"], CORE_UPSTREAM_M / U_REAL_M_S)
+                # uniform drop: all oil (window and upstream) has been below the AOP for the same time since the crossing;
+                # with Da compression that time is counted on the compressed (core) clock
+                _t_b = (_pvi_now - _pc) * DEPRESS["t_lab_per_pvi"] * DA_N
                 _S = float(oil.precipitation_envelope_field(np.array(_P_s)))
                 f_pre_in = float(oil.stab_fraction * _S * (1.0 - np.exp(-_t_b / TAU_PREC_S)))
             else:
@@ -4016,11 +4035,11 @@ def run_simulation(rock_class, oil: OilPVT, weights=(0.5, 0.35, 0.15),
         if NUC_MODEL == "kinetic":
             M_in_holder[0] = M_in_holder[0] + inject_inlet_particles(store, oil, f_pre_in, u, v, geometry, cell_oil_mass_kg, MAX_ACTIVE_PARTICLES, dx=uconv.dx)
             nucleate_kinetic_device(store, oil, P_field, C_dissolved_field, geometry, cell_oil_mass_kg,
-                                    uconv.dt * agg_time_scale, MAX_ACTIVE_PARTICLES, dx=uconv.dx)
+                                    uconv.dt * agg_time_scale * DA_N, MAX_ACTIVE_PARTICLES, dx=uconv.dx)
         else:
             nucleate_device(store, backend, oil, P_field, C_dissolved_field, geometry, nuc_rate_field,
                             cell_oil_mass_kg, MAX_ACTIVE_PARTICLES)
-        aggregate_step(store, u, v, uconv, oil, backend, agg_time_scale)
+        aggregate_step(store, u, v, uconv, oil, backend, agg_time_scale * DA_N)
         dem_step_device(
             store, backend, u, v, geometry, attachment_type_field, contact_angle_field, curv_field,
             grad_Px_lbm, grad_Py_lbm, delta_deposit, C_dissolved_field,
@@ -4129,7 +4148,8 @@ def run_simulation(rock_class, oil: OilPVT, weights=(0.5, 0.35, 0.15),
                 'Cohesive_Strength_Pa': 1.5 * oil.gamma_surface_J_m2 / (PSMP_MEDIAN_NM * 1e-9 / 2.0),
                 **({'Pressure_psi': DEPRESS.get('P_psi', float('nan')), 'Inlet_f_pre': DEPRESS.get('f_pre', 0.0),
                     'Births_above_AOP': AOP_BIRTH.get('births_above_aop', 0), 'Births_below_AOP': AOP_BIRTH.get('births_below_aop', 0),
-                    'Lab_time_s': step * uconv.dt * agg_time_scale} if DEPRESS is not None else {}),
+                    'Lab_time_s': step * uconv.dt * agg_time_scale, 'Core_clock_time_s': step * uconv.dt * agg_time_scale * DA_N,
+                    'Da_compression': DA_N} if DEPRESS is not None else {}),
             })
             print(f"[{run_tag}] Step {step:5d} | PVI={PVI:7.3f} | K/K0: {K_ratio:.4f} | FDI: {FDI_percent:5.2f}% "
                   f"| PPR: {PPR_percent:5.2f}% | Particles: {n_suspended} | Dissolved wt%: {mean_dissolved_wt:.3f} "
